@@ -28,6 +28,44 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-01 — Implemented Phase 1: current weather, end to end
+
+### Prompts
+1. `/implement @prd/weather-bot.md @plans/weather-bot.md Implement phase 1`
+2. approved, go ahead
+3. approved, go ahead
+4. approved, go ahead
+5. approved, go ahead
+6. What issues do I need to be aware of with the limits? Is there a way to fix these? Also, let me know when you are ready for me to input my API keys. I want to input them into the code myself.
+7. yes, add both fixes then go ahead
+8. approved, go ahead
+9. (pasted output of `scripts/check_reasoning_tokens.py`, first run)
+10. (pasted output of `scripts/check_reasoning_tokens.py`, second run)
+11. all steps passed, go ahead
+12. add both lines to CLAUDE.md and add a PROMPTS.md entry
+
+### Summary
+- **Outcome:** Phase 1 is built and all six acceptance criteria are ticked. The new code:
+  - `weather_bot/` package: Config, WeatherClient, the `get_current_weather` tool and WeatherAgent
+  - a minimal Streamlit `app.py`
+  - setup files: `.env.example`, a pinned `requirements.txt` and `pyproject.toml` (pytest and ruff settings)
+  - a manual `scripts/check_reasoning_tokens.py`
+  - 44 unit tests with no network calls
+
+  Three behaviors were built test-first, each RED/GREEN step approved by the user: city validation, clean errors with no key or URL, and the tool-round cap with a fake LLM that loops forever.
+- **Deviations:**
+  - The user asked what limits the error-cleaning fix still had. Claude named two: redaction only matched the key's exact text, and DEBUG logging in `urllib3` would print full request URLs. Both were fixed: pattern-based `appid=` redaction, and URL-logging libraries pinned to WARNING. Each has a test.
+  - The user wanted to put the API keys "into the code". Claude recommended the git-ignored `.env` instead, so keys can't end up in git history.
+  - Settled two open items from earlier sessions:
+    - The tool-round cap is exactly 3 tool rounds plus 1 final answer call, so at most 4 grok calls per message. Claude recommended this over a 3-call total so that two-lookup corrections still work.
+    - City validation is letters only, so postal codes are rejected.
+  - After the user's runs, Claude suggested two lines for `CLAUDE.md`; the user approved both.
+- **Sideways:**
+  - The first headless smoke test of the missing-key path didn't show the error, because a `.env` already existed. Claude checked this without reading the file and re-ran the app from the scratchpad folder, where the error appeared correctly.
+  - The user's first script output showed an `httpx2` logger printing request URLs at INFO. It wasn't in the quiet list; it was added. No key was exposed, since xAI authenticates with a header.
+  - The first reasoning-token run only showed that reasoning doesn't count toward `max_tokens`; it didn't prove the cap truncates long output. Claude added a long-answer check. The second run showed `finish_reason: length` at exactly 20 visible tokens, with 191 uncapped reasoning tokens.
+  - Claude flagged that the PRD's 10-second timeout also applies to grok calls and could be tight for a reasoning model. It caused no failures in manual testing.
+
 ## 2026-12-01 — Turned the PRD into a phased implementation plan
 
 ### Prompts

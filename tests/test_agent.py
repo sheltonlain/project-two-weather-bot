@@ -1,0 +1,95 @@
+from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.tools import tool
+
+from tests.fakes import ToolLoopingLLM
+from weather_bot.agent import TOOL_LIMIT_RESPONSE, WeatherAgent, create_chat_model
+from weather_bot.config import Config
+
+
+class ScriptedLLM:
+    """Fake chat model that returns a fixed sequence of replies and records its inputs."""
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.seen = []
+
+    def bind_tools(self, tools):
+        return self
+
+    def invoke(self, messages):
+        self.seen.append(list(messages))
+        return self.replies.pop(0)
+
+
+def tool_call(name, location="Chicago", call_id="c1"):
+    return AIMessage(
+        content="", tool_calls=[{"name": name, "args": {"location": location}, "id": call_id}]
+    )
+
+
+@tool
+def get_current_weather(location: str) -> str:
+    """Fake weather tool."""
+    return '{"location": "Chicago, Illinois, US", "temperature": 50}'
+
+
+def test_agent_runs_tool_then_returns_final_answer():
+    llm = ScriptedLLM(
+        [tool_call("get_current_weather"), AIMessage(content="It's 50°F in Chicago, Illinois, US.")]
+    )
+    agent = WeatherAgent(llm, [get_current_weather])
+
+    reply = agent.respond("Weather in Chicago?")
+
+    assert reply == "It's 50°F in Chicago, Illinois, US."
+    tool_results = [m for m in llm.seen[1] if isinstance(m, ToolMessage)]
+    assert tool_results[0].content == '{"location": "Chicago, Illinois, US", "temperature": 50}'
+
+
+def test_unknown_tool_and_tool_exceptions_return_generic_errors():
+    @tool
+    def broken_tool(location: str) -> str:
+        """Always fails."""
+        raise RuntimeError("secret detail https://x?appid=KEY")
+
+    llm = ScriptedLLM(
+        [tool_call("no_such_tool"), tool_call("broken_tool"), AIMessage(content="Sorry.")]
+    )
+    agent = WeatherAgent(llm, [broken_tool])
+
+    assert agent.respond("Weather?") == "Sorry."
+    tool_results = [m.content for m in llm.seen[-1] if isinstance(m, ToolMessage)]
+    assert tool_results == [
+        '{"error": "Unknown tool."}',
+        '{"error": "Tool failed. Please try again."}',
+    ]
+
+
+def test_chat_model_has_output_cap_and_no_retries():
+    config = Config(xai_api_key="xai-test", openweather_api_key="owm-test")
+
+    model = create_chat_model(config)
+
+    assert model.model_name == "grok-4.7"
+    assert model.max_tokens == 500
+    assert model.max_retries == 0
+    assert model.request_timeout == 10
+
+
+def test_tool_round_cap_stops_a_model_that_requests_tools_forever():
+    tool_runs = []
+
+    @tool
+    def get_current_weather(location: str) -> str:
+        """Fake weather tool."""
+        tool_runs.append(location)
+        return '{"location": "Chicago, Illinois, US", "temperature": 50}'
+
+    llm = ToolLoopingLLM()
+    agent = WeatherAgent(llm, [get_current_weather], max_tool_rounds=3)
+
+    reply = agent.respond("What's the weather in Chicago?")
+
+    assert reply == TOOL_LIMIT_RESPONSE
+    assert len(tool_runs) == 3  # exactly the capped number of tool rounds ran
+    assert llm.invocations == 4  # 3 rounds + 1 final chance to answer, then stop

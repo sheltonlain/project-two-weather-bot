@@ -1,0 +1,83 @@
+"""WeatherAgent: the hand-written tool-calling loop."""
+
+import json
+import logging
+
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+
+from weather_bot.config import Config
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = """You are Weather Bot. You answer questions about current weather conditions \
+for a place.
+
+Rules:
+- Always call a weather tool to get data before answering. Never answer from memory or from \
+earlier numbers.
+- Always state the exact resolved location the tool returned (for example \
+"Springfield, Illinois, US").
+- If a tool returns an error, briefly tell the user what went wrong (for example, that the \
+location wasn't found) and suggest how to fix it.
+- Keep answers short and in plain English. Include temperature, feels-like, humidity, wind and \
+conditions with the units the tool gave."""
+
+TOOL_LIMIT_RESPONSE = (
+    "Sorry, I couldn't finish looking that up. Please try asking again more simply, "
+    'for example: "What\'s the weather in Chicago?"'
+)
+
+_TOOL_FAILED = json.dumps({"error": "Tool failed. Please try again."})
+_UNKNOWN_TOOL = json.dumps({"error": "Unknown tool."})
+
+
+def create_chat_model(config: Config, max_tokens: int = Config.MAIN_MAX_OUTPUT_TOKENS):
+    """Build the grok chat model with the output cap, timeout and no automatic retries."""
+    from langchain_xai import ChatXAI
+
+    return ChatXAI(
+        model=Config.MODEL_NAME,
+        xai_api_key=config.xai_api_key,
+        max_tokens=max_tokens,
+        timeout=Config.HTTP_TIMEOUT_SECONDS,
+        max_retries=0,
+    )
+
+
+class WeatherAgent:
+    def __init__(self, llm, tools: list, max_tool_rounds: int = Config.MAX_TOOL_ROUNDS):
+        self._llm = llm.bind_tools(tools)
+        self._tools = {t.name: t for t in tools}
+        self._max_tool_rounds = max_tool_rounds
+
+    def respond(self, user_message: str) -> str:
+        """Run the tool loop for one message and return the final reply text.
+
+        The model may run tools for at most max_tool_rounds rounds; it then gets one
+        last call to answer. If it still asks for tools, a fixed reply is returned.
+        """
+        messages = [SystemMessage(SYSTEM_PROMPT), HumanMessage(user_message)]
+
+        for round_number in range(self._max_tool_rounds + 1):
+            reply = self._llm.invoke(messages)
+            if not reply.tool_calls:
+                return reply.text
+            if round_number == self._max_tool_rounds:
+                break
+            messages.append(reply)
+            messages.extend(self._run_tool(call) for call in reply.tool_calls)
+
+        logger.warning("Tool round cap (%d) reached; returning safe reply.", self._max_tool_rounds)
+        return TOOL_LIMIT_RESPONSE
+
+    def _run_tool(self, call: dict) -> ToolMessage:
+        tool = self._tools.get(call["name"])
+        if tool is None:
+            logger.warning("Model requested unknown tool: %r", call["name"])
+            return ToolMessage(_UNKNOWN_TOOL, tool_call_id=call["id"])
+        try:
+            content = tool.invoke(call["args"])
+        except Exception as exc:  # tool args the model got wrong, etc.
+            logger.warning("Tool %s failed: %s", call["name"], type(exc).__name__)
+            content = _TOOL_FAILED
+        return ToolMessage(content, tool_call_id=call["id"])

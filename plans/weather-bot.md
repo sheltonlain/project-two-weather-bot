@@ -37,12 +37,12 @@ Early check: verify whether grok-4.7 reasoning tokens count toward the output ca
 
 ### Acceptance criteria
 
-- [ ] "What's the weather in Chicago?" returns temperature, feels-like, humidity, wind and conditions, naming the resolved location
-- [ ] "Weather in Narnia" yields a clear "location not found" style answer with no weather call made
-- [ ] The app stops at startup with a clear message when either key is missing and prints no key values
-- [ ] `.env.example` and a pinned `requirements.txt` exist; setup works from a fresh venv
-- [ ] Unit tests: city validation (length, allowed characters incl. accented letters, rejects URL/junk), error cleaning (no key or URL in results), and a fake LLM that requests tools forever is stopped by the round cap with a safe response
-- [ ] Main model output is capped at 500 tokens; reasoning-token behavior is verified and noted
+- [x] "What's the weather in Chicago?" returns temperature, feels-like, humidity, wind and conditions, naming the resolved location
+- [x] "Weather in Narnia" yields a clear "location not found" style answer with no weather call made
+- [x] The app stops at startup with a clear message when either key is missing and prints no key values
+- [x] `.env.example` and a pinned `requirements.txt` exist; setup works from a fresh venv
+- [x] Unit tests: city validation (length, allowed characters incl. accented letters, rejects URL/junk), error cleaning (no key or URL in results), and a fake LLM that requests tools forever is stopped by the round cap with a safe response
+- [x] Main model output is capped at 500 tokens; reasoning-token behavior is verified and noted
 
 ---
 

@@ -1,0 +1,10 @@
+# Runtime
+langchain-core==1.8.5
+langchain-xai==1.4.1
+streamlit==1.68.0
+requests==2.34.2
+python-dotenv==1.2.4
+
+# Development
+pytest==9.2.0
+ruff==0.17.6
