@@ -1,4 +1,5 @@
-"""All OpenWeather access: city validation, geocoding and current weather.
+"""All OpenWeather access: city validation, geocoding, current weather and the
+5-day forecast (summarized into local days).
 
 Every public method returns a plain dict. Failures never raise: they become a
 fixed {"error": ...} result, because raw exception text can contain request
@@ -7,6 +8,8 @@ URLs, and those URLs contain the OpenWeather key.
 
 import logging
 import re
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -22,6 +25,7 @@ _APPID_PATTERN = re.compile(r"appid=[^&\s'\")]+", re.IGNORECASE)
 
 GEOCODE_URL = "https://api.openweathermap.org/geo/1.0/direct"
 CURRENT_URL = "https://api.openweathermap.org/data/2.5/weather"
+FORECAST_URL = "https://api.openweathermap.org/data/2.5/forecast"
 
 SERVICE_UNAVAILABLE = "Weather service unavailable. Please try again later."
 LOCATION_NOT_FOUND = "Location not found. Check the spelling or add a state or country."
@@ -63,6 +67,31 @@ class WeatherClient:
 
     def get_current_weather(self, city: str, units: str = "imperial") -> dict:
         """Geocode city, then return current conditions for the top match."""
+
+        def build(data: dict) -> dict:
+            return {
+                "temperature": data["main"]["temp"],
+                "feels_like": data["main"]["feels_like"],
+                "humidity_percent": data["main"]["humidity"],
+                "wind_speed": data["wind"]["speed"],
+                "conditions": data["weather"][0]["description"],
+            }
+
+        return self._fetch_for_city(city, units, CURRENT_URL, build)
+
+    def get_weather_forecast(self, city: str, units: str = "imperial") -> dict:
+        """Geocode city, then return the 5-day forecast for the top match as daily
+        summaries (local days), not the 40 raw 3-hour entries."""
+
+        def build(data: dict) -> dict:
+            return {"days": self.summarize_forecast(data["list"], data["city"]["timezone"])}
+
+        return self._fetch_for_city(city, units, FORECAST_URL, build)
+
+    def _fetch_for_city(self, city: str, units: str, url: str, build) -> dict:
+        """Shared path for both tools: validate, geocode, fetch url for the top match,
+        and turn its JSON into a result with build(). Every failure becomes a clean
+        {"error": ...} result."""
         if not self.validate_city(city):
             return {"error": INVALID_LOCATION}
         try:
@@ -70,24 +99,46 @@ class WeatherClient:
             if not matches:
                 return {"error": LOCATION_NOT_FOUND}
             place = matches[0]
-            data = self._get_json(
-                CURRENT_URL,
-                {"lat": place["lat"], "lon": place["lon"], "units": units},
-            )
+            data = self._get_json(url, {"lat": place["lat"], "lon": place["lon"], "units": units})
             return {
                 "location": self._place_name(place),
-                "temperature": data["main"]["temp"],
-                "feels_like": data["main"]["feels_like"],
-                "humidity_percent": data["main"]["humidity"],
-                "wind_speed": data["wind"]["speed"],
-                "conditions": data["weather"][0]["description"],
+                **build(data),
                 "units": UNIT_LABELS.get(units, UNIT_LABELS["imperial"]),
             }
         except _WeatherServiceError:
             return {"error": SERVICE_UNAVAILABLE}
-        except (KeyError, IndexError, TypeError) as exc:
+        except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError) as exc:
             logger.warning("Unexpected OpenWeather response shape: %s", type(exc).__name__)
             return {"error": SERVICE_UNAVAILABLE}
+
+    @staticmethod
+    def summarize_forecast(entries: list, tz_offset_seconds: int) -> list:
+        """Group 3-hour forecast entries into daily summaries in the city's local time.
+
+        tz_offset_seconds is OpenWeather's city.timezone (shift from UTC in seconds).
+        """
+        local_tz = timezone(timedelta(seconds=tz_offset_seconds))
+        by_day = {}
+        for item in entries:
+            local_date = datetime.fromtimestamp(item["dt"], tz=local_tz).date()
+            by_day.setdefault(local_date, []).append(item)
+
+        return [WeatherClient._summarize_day(day, by_day[day]) for day in sorted(by_day)]
+
+    @staticmethod
+    def _summarize_day(day, items: list) -> dict:
+        winds = [item["wind"]["speed"] for item in items]
+        conditions = Counter(item["weather"][0]["description"] for item in items)
+        return {
+            "date": day.isoformat(),
+            "weekday": day.strftime("%A"),
+            "high": round(max(item["main"]["temp_max"] for item in items), 1),
+            "low": round(min(item["main"]["temp_min"] for item in items), 1),
+            # Ties go to the condition seen first in the day.
+            "condition": conditions.most_common(1)[0][0],
+            "precip_chance_percent": round(max(item.get("pop", 0) for item in items) * 100),
+            "avg_wind_speed": round(sum(winds) / len(winds), 1),
+        }
 
     def _geocode(self, city: str) -> list:
         matches = self._get_json(GEOCODE_URL, {"q": city, "limit": Config.GEOCODE_MATCH_LIMIT})

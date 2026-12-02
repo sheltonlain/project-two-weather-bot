@@ -6,6 +6,7 @@ import requests
 from tests.fakes import FAKE_KEY, GEOCODE_CHICAGO, FakeResponse, FakeSession, url_with_key
 from weather_bot.weather_client import (
     CURRENT_URL,
+    FORECAST_URL,
     GEOCODE_URL,
     SERVICE_UNAVAILABLE,
     WeatherClient,
@@ -51,13 +52,27 @@ FAILURES = {
     "weather malformed json": {GEOCODE_URL: geocode_ok, CURRENT_URL: malformed_json},
 }
 
+FORECAST_FAILURES = {
+    "forecast 500": {GEOCODE_URL: geocode_ok, FORECAST_URL: http_status(500)},
+    "forecast connection error": {GEOCODE_URL: geocode_ok, FORECAST_URL: raise_connection_error},
+    "forecast missing timezone": {
+        GEOCODE_URL: geocode_ok,
+        FORECAST_URL: lambda url, params: FakeResponse(200, {"list": [], "city": {}}),
+    },
+}
 
-@pytest.mark.parametrize("routes", FAILURES.values(), ids=FAILURES.keys())
-def test_failures_become_clean_errors_without_key_or_url(routes, caplog):
+CASES = [(routes, "get_current_weather") for routes in FAILURES.values()] + [
+    (routes, "get_weather_forecast") for routes in FORECAST_FAILURES.values()
+]
+CASE_IDS = list(FAILURES) + list(FORECAST_FAILURES)
+
+
+@pytest.mark.parametrize(("routes", "method"), CASES, ids=CASE_IDS)
+def test_failures_become_clean_errors_without_key_or_url(routes, method, caplog):
     client = WeatherClient(FAKE_KEY, session=FakeSession(routes))
 
     with caplog.at_level(logging.DEBUG):
-        result = client.get_current_weather("Chicago")
+        result = getattr(client, method)("Chicago")
 
     assert result == {"error": SERVICE_UNAVAILABLE}
     assert FAKE_KEY not in str(result)

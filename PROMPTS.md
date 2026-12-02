@@ -28,6 +28,39 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-01 — Implemented Phase 2: 5-day forecast tool
+
+### Prompts
+1. `/implement @prd/weather-bot.md @plans/weather-bot.md Implement phase 2`
+2. Yes
+3. Go ahead
+4. Go ahead
+5. I approve
+6. Go ahead
+7. That will be fine
+8. Manual verification passed
+9. No CLAUDE.md change, update PROMPTS.md, then commit and push
+
+### Summary
+- **Outcome:** Phase 2 is built and all three acceptance criteria are ticked. The new code:
+  - `WeatherClient.get_weather_forecast` fetches the forecast for the top geocoding match
+  - `WeatherClient.summarize_forecast` groups the 40 three-hour entries into local-day summaries: date, weekday, high, low, most common condition, max precipitation chance (%) and average wind
+  - a `get_weather_forecast` tool that takes only a location
+  - the system prompt explains when to use each tool; the app caption mentions forecasts
+
+  Both weather methods now share one validate → geocode → fetch → clean-errors path, so the forecast has the same safety handling as current weather.
+
+  Three behaviors were built test-first, each RED/GREEN step approved by the user: local-day grouping (not UTC), the per-day values, and the tool returning a compact result with only a location argument. Three forecast failure cases were added to the existing error-cleaning test. 50 unit tests pass; the summarized result is about 1,000 characters (~250 tokens) for a 40-entry sample.
+- **Deviations:** The user accepted every recommendation. Decisions Claude flagged and the user approved:
+  - the condition is the most common description text ("light rain"), not OpenWeather's coarser `main` field
+  - precipitation chance is a whole-number percent; average wind is rounded to 1 decimal
+  - partial first and last days are kept, rather than dropping days with few entries (which could hide "today" late in the evening)
+- **Sideways:**
+  - The existing tool test unpacked exactly one tool and would break once a second tool existed; it was mechanically changed to look the tool up by name, with what it asserts unchanged.
+  - Ruff flagged `timezone.utc` in the new test (UP017); it was auto-fixed to `datetime.UTC`.
+  - Weekday names come from `strftime("%A")`, which follows the process locale. Claude flagged it; English is fine since the app never changes the locale.
+  - The first attempt to add this entry missed its anchor text (indentation in the format example) and was retried.
+
 ## 2026-12-01 — Implemented Phase 1: current weather, end to end
 
 ### Prompts

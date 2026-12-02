@@ -56,9 +56,9 @@ WeatherClient fetches the 5-day forecast (40 three-hour entries) for the geocode
 
 ### Acceptance criteria
 
-- [ ] "Will it rain in Boston this week?" triggers the forecast tool and answers from daily summaries
-- [ ] Unit tests from sample API data: grouping by local day (not UTC), correct high/low, most common condition, max precipitation chance, average wind
-- [ ] The tool result is compact (roughly 200 tokens, not raw entries)
+- [x] "Will it rain in Boston this week?" triggers the forecast tool and answers from daily summaries
+- [x] Unit tests from sample API data: grouping by local day (not UTC), correct high/low, most common condition, max precipitation chance, average wind
+- [x] The tool result is compact (roughly 200 tokens, not raw entries)
 
 ---
 

@@ -17,7 +17,10 @@ logger = logging.getLogger("weather_bot.app")
 
 st.set_page_config(page_title="Weather bot", page_icon=":material/partly_cloudy_day:")
 st.title("Weather bot")
-st.caption('Ask about the current weather anywhere, e.g. "What\'s the weather in Chicago?"')
+st.caption(
+    "Ask about current weather or the 5-day forecast, "
+    'e.g. "What\'s the weather in Chicago?" or "Will it rain in Boston this week?"'
+)
 
 try:
     config = Config.load()

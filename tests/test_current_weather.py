@@ -88,9 +88,8 @@ def test_invalid_city_makes_no_request_at_all():
 
 def test_tool_takes_only_a_location_and_returns_json():
     client = WeatherClient(FAKE_KEY, session=chicago_session())
-    (current_tool,) = build_tools(client)
+    current_tool = {t.name: t for t in build_tools(client)}["get_current_weather"]
 
-    assert current_tool.name == "get_current_weather"
     assert set(current_tool.args) == {"location"}
     assert json.loads(current_tool.invoke({"location": "Chicago"}))["location"] == (
         "Chicago, Illinois, US"
