@@ -2,10 +2,12 @@
 
 import json
 import logging
+from collections.abc import Callable
 
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
 from weather_bot.config import Config
+from weather_bot.weather_client import WeatherClient
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +36,11 @@ TOOL_LIMIT_RESPONSE = (
 _TOOL_FAILED = json.dumps({"error": "Tool failed. Please try again."})
 _UNKNOWN_TOOL = json.dumps({"error": "Unknown tool."})
 
+_STATUS_ACTIONS = {
+    "get_current_weather": "fetching current weather",
+    "get_weather_forecast": "fetching forecast",
+}
+
 
 def create_chat_model(config: Config, max_tokens: int = Config.MAIN_MAX_OUTPUT_TOKENS):
     """Build the grok chat model with the output cap, timeout and no automatic retries."""
@@ -54,7 +61,7 @@ class WeatherAgent:
         self._tools = {t.name: t for t in tools}
         self._max_tool_rounds = max_tool_rounds
 
-    def respond(self, user_message: str) -> str:
+    def respond(self, user_message: str, on_status: Callable[[str], None] | None = None) -> str:
         """Run the tool loop for one message and return the final reply text.
 
         The model may run tools for at most max_tool_rounds rounds; it then gets one
@@ -69,10 +76,26 @@ class WeatherAgent:
             if round_number == self._max_tool_rounds:
                 break
             messages.append(reply)
-            messages.extend(self._run_tool(call) for call in reply.tool_calls)
+            for call in reply.tool_calls:
+                if on_status is not None:
+                    on_status(self._status_text(call))
+                messages.append(self._run_tool(call))
 
         logger.warning("Tool round cap (%d) reached; returning safe reply.", self._max_tool_rounds)
         return TOOL_LIMIT_RESPONSE
+
+    @staticmethod
+    def _status_text(call: dict) -> str:
+        """A short progress line for the UI describing the tool call about to run.
+
+        The location is model-generated, so it is shown only if it passes the same
+        validation the weather client applies; otherwise a generic word is used.
+        """
+        action = _STATUS_ACTIONS.get(call["name"], "fetching weather")
+        location = call["args"].get("location", "")
+        if not WeatherClient.validate_city(location):
+            location = "location"
+        return f"Looking up {location.strip()}… {action}"
 
     def _run_tool(self, call: dict) -> ToolMessage:
         tool = self._tools.get(call["name"])

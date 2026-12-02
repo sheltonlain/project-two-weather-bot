@@ -28,6 +28,36 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-01 — Implemented Phase 3: units toggle and progress status
+
+### Prompts
+1. `/implement @prd/weather-bot.md @plans/weather-bot.md Implement phase 3`
+2. yes, approved
+3. yes, make it pass
+4. yes, move on to behavior 2
+5. yes, make it pass
+6. yes, continue with the rest of the phase
+7. yes, manual verification passed
+8. Is the update really necessary for CLAUDE.md? But yes, update PROMPTS
+
+### Summary
+- **Outcome:** Phase 3 is built and all three acceptance criteria are ticked. The new code:
+  - a sidebar "Temperature units" segmented control (°F/°C, default °F, can't be deselected); the app caches one agent per unit system, with units built into its tools
+  - `WeatherAgent.respond(message, on_status=...)` reports a progress line before each tool runs ("Looking up Chicago… fetching forecast")
+  - a compact `st.status` in the assistant message shows "Thinking…" and then each step, and is cleared when the answer appears (it replaced the old spinner)
+
+  Two behaviors were built test-first, each RED/GREEN step approved by the user: progress lines before each tool call, and the label never echoing an invalid location. Status labels render markdown (including links), so a model-supplied location is shown only if it passes `WeatherClient.validate_city`; otherwise the label says "location". Regular tests in `tests/test_units.py` cover:
+  - metric and imperial reaching both tools
+  - each tool's only argument being `location`
+  - a `units` argument added by the model being ignored
+
+  58 unit tests pass; ruff is clean.
+- **Deviations:** The user accepted every recommendation. Claude asked whether to add a line about units to `CLAUDE.md`; the user questioned whether it was necessary, and Claude agreed it wasn't (the PRD and plan already state it), so `CLAUDE.md` is unchanged.
+- **Sideways:**
+  - The headless smoke check showed `Â°F` in the agent API output. It was PowerShell misreading UTF-8, not an app bug.
+  - The background server reported "failed" only because Claude stopped it after the check.
+  - The free smoke load only checked that the app starts and the toggle renders; units and status behavior were confirmed by the user's manual run.
+
 ## 2026-12-01 — Implemented Phase 2: 5-day forecast tool
 
 ### Prompts

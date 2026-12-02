@@ -76,6 +76,44 @@ def test_chat_model_has_output_cap_and_no_retries():
     assert model.request_timeout == 10
 
 
+def test_agent_reports_progress_before_each_tool_call():
+    @tool
+    def get_weather_forecast(location: str) -> str:
+        """Fake forecast tool."""
+        return '{"location": "Boston, Massachusetts, US", "days": []}'
+
+    llm = ScriptedLLM(
+        [
+            tool_call("get_current_weather", "Chicago", "c1"),
+            tool_call("get_weather_forecast", "Boston", "c2"),
+            AIMessage(content="Done."),
+        ]
+    )
+    agent = WeatherAgent(llm, [get_current_weather, get_weather_forecast])
+    statuses = []
+
+    agent.respond("Chicago now and Boston this week?", on_status=statuses.append)
+
+    assert statuses == [
+        "Looking up Chicago… fetching current weather",
+        "Looking up Boston… fetching forecast",
+    ]
+
+
+def test_progress_never_echoes_an_invalid_location():
+    bad_locations = ["[click](https://evil.example)", "x" * 101, "Chicago; rm -rf /", ""]
+    llm = ScriptedLLM(
+        [tool_call("get_current_weather", loc, f"c{i}") for i, loc in enumerate(bad_locations)]
+        + [AIMessage(content="Done.")]
+    )
+    agent = WeatherAgent(llm, [get_current_weather], max_tool_rounds=len(bad_locations))
+    statuses = []
+
+    agent.respond("Weather?", on_status=statuses.append)
+
+    assert statuses == ["Looking up location… fetching current weather"] * len(bad_locations)
+
+
 def test_tool_round_cap_stops_a_model_that_requests_tools_forever():
     tool_runs = []
 

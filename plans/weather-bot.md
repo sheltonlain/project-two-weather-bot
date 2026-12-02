@@ -72,9 +72,9 @@ A sidebar °F/°C toggle (default °F) whose value the app passes to WeatherClie
 
 ### Acceptance criteria
 
-- [ ] Switching the toggle changes the units in the next answer for both current and forecast questions
-- [ ] Neither tool exposes a unit argument to the model
-- [ ] A visible status shows progress during processing and clears when the answer appears
+- [x] Switching the toggle changes the units in the next answer for both current and forecast questions
+- [x] Neither tool exposes a unit argument to the model
+- [x] A visible status shows progress during processing and clears when the answer appears
 
 ---
 

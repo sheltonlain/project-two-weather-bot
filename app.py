@@ -29,10 +29,21 @@ except ConfigError as exc:
     st.stop()
 
 
+# Units come only from this toggle; the model never chooses them.
+UNIT_OPTIONS = {"°F": "imperial", "°C": "metric"}
+
+with st.sidebar:
+    unit_label = st.segmented_control(
+        "Temperature units", list(UNIT_OPTIONS), default="°F", required=True
+    )
+units = UNIT_OPTIONS.get(unit_label, "imperial")
+
+
 @st.cache_resource
-def build_agent(_config: Config) -> WeatherAgent:
+def build_agent(_config: Config, units: str) -> WeatherAgent:
+    """One shared agent per unit system, with the units baked into its tools."""
     client = WeatherClient(_config.openweather_api_key)
-    return WeatherAgent(create_chat_model(_config), build_tools(client, units="imperial"))
+    return WeatherAgent(create_chat_model(_config), build_tools(client, units=units))
 
 
 if "messages" not in st.session_state:
@@ -50,12 +61,18 @@ if prompt := st.chat_input(
         st.markdown(prompt)
 
     with st.chat_message("assistant"):
-        with st.spinner("Checking the weather…"):
-            try:
-                reply = build_agent(config).respond(prompt)
-            except Exception:
-                logger.error("Turn failed:\n%s", config.redact(traceback.format_exc()))
-                reply = GENERIC_ERROR
+        status_slot = st.empty()
+        status = status_slot.status(":shimmer[Thinking…]", type="compact")
+
+        def show_status(text: str) -> None:
+            status.update(label=f":shimmer[{text}]")
+
+        try:
+            reply = build_agent(config, units).respond(prompt, on_status=show_status)
+        except Exception:
+            logger.error("Turn failed:\n%s", config.redact(traceback.format_exc()))
+            reply = GENERIC_ERROR
+        status_slot.empty()  # progress disappears once the answer is ready
         st.markdown(reply)
 
     st.session_state.messages.append({"role": "assistant", "content": reply})
