@@ -1,0 +1,113 @@
+# PROMPTS.md — AI Usage Log
+
+This file is the record of AI use on this codebase. At the end of every
+agent session, direct the agent to write the session log with this prompt:
+
+> Append a session log to PROMPTS.md at the repo root, under today's date,
+> newest entry at the top. Record every prompt I gave you this session, in
+> order, including any corrections. End the entry with a short summary:
+> the outcome, any places where I deviated from a recommended answer or
+> asked follow-up questions, and anything that went sideways.
+
+Two rules:
+
+- Entries are added only by that prompt, never unprompted.
+- New entries go at the top. Never rewrite or delete an old entry — the
+  log is part of your work, and an honest log of a session that went
+  sideways is worth more than a tidy one.
+
+Each entry has this shape:
+
+    ## YYYY-MM-DD — <one-line summary>
+
+    ### Prompts
+    1. ...
+
+    ### Summary
+    - **Outcome:** what was built and what was kept
+    - **Deviations:** recommendations overridden, follow-up questions asked
+    - **Sideways:** failures, wrong turns, and how they were caught
+
+## 2026-12-01 — Turned the PRD into a phased implementation plan
+
+### Prompts
+1. `/prd-to-plan`
+2. I approve, but do not write the README. I will write the README myself at the end of the project. Let's also combine 6 and 7.
+3. Update PROMPTS.md
+
+### Summary
+- **Outcome:** Claude read `prd/weather-bot.md` and proposed 9 vertical-slice phases. With the user's changes, it wrote an 8-phase plan to `plans/weather-bot.md`:
+  1. current weather, end to end (the tool-round cap, the 500-token cap and the fake-LLM infinite-loop test are included from the start)
+  2. 5-day forecast tool
+  3. units toggle and progress status
+  4. conversation memory and follow-ups
+  5. ambiguous-location hint
+  6. input guards, rate limits and gatekeeper
+  7. prompt hardening and leak check
+  8. live attack suite
+
+  The plan header records the durable decisions: classes, named constants, pipeline order and stack. No code has been written yet.
+- **Deviations:**
+  - The user merged the proposed "free Python guards" and "gatekeeper" phases into one phase (now Phase 6).
+  - The user took the README out of scope; they will write it themselves at the end. User story 49 (the attack-suite table in the README) was dropped from the plan. Phase 8 now only prints a pass/fail table ready to paste.
+  - Claude offered to split Phase 1 (the thickest) or fold Phase 3 into it. The user kept it as proposed.
+- **Sideways:** No failures. The PRD wasn't in context after `/clear`, so Claude found it in `prd/` instead of asking for it. The previous session's open items still haven't been confirmed by the user; the plan carries them through as written in the PRD:
+  - the tool-round cap is still "about 3"
+  - every Grok call counts against the daily budget
+  - blocked messages count toward the session limit
+  - the city-name validation rules
+  - the ambiguity hint shows only when matches span different states or countries
+
+  The reasoning-token check is now an explicit Phase 1 acceptance criterion.
+
+## 2026-12-01 — Grilled the Weather Bot design and wrote the PRD
+
+### Prompts
+1. `/grill-me @weather-bot-idea.md`
+2. B, write my own loop
+3. D, layered defenses
+4. I like B. Should we include maybe 5 of the previous messages, or would that be unecessary? Which one gives a richer experience for the user while keeping token usage low and providing the most security?
+5. B, tool-grounded plus practical advice
+6. B, 300 characters
+7. C, both limits
+8. B, 500 tokens
+9. B, last 4 exchanges
+10. A, fixed message per reason
+11. B, Python computes daily summary
+12. D, sidebar toggle
+13. B, geocode first. Can we maybe add a hint to tell the user "if this is not the right city, please correct me" or something like that
+14. B, a few modules with classes
+15. B, clean errors and generic message
+16. C, canary check on output
+17. C, unit tests plus attack suite
+18. A, local only
+19. a
+20. A, no streaming
+21. A, venv and requirements.txt
+22. `/to-prd`
+23. Update PROMPTS.md
+
+### Summary
+- **Outcome:** A 20-question design interview settled the Weather Bot's architecture:
+  - a hand-written tool loop with a round cap
+  - layered security: a 300-character limit, 20 messages per session, 500 Grok calls per day, an LLM gatekeeper, 500/~20 output-token caps, and a canary leak check before display
+  - geocoding with a correction hint for ambiguous cities
+  - a daily forecast summary computed in Python
+  - a sidebar °F/°C toggle
+  - clean error handling
+  - one class per job
+  - unit tests plus a live attack suite
+  - local-only deployment with venv + requirements.txt
+
+  The decisions were written up as a PRD in `prd/weather-bot.md`. No code has been written yet.
+- **Deviations:** Every final choice matched the recommended option. Follow-ups:
+  - Q3: the user asked whether the gatekeeper should see 5 previous messages instead of 2. Claude recommended staying at 2 (the gatekeeper only judges the topic; fewer messages leave less room for multi-turn attacks), and it stayed at 2.
+  - Q12: the user added a "please correct me if this is the wrong city" hint. Claude scoped it to appear only for ambiguous matches, added by Python. The user didn't object, but didn't explicitly confirm either.
+- **Sideways:** No failures. Some smaller decisions were settled by default without the user explicitly confirming them. Revisit these when planning:
+  - every Grok call counts against the daily budget
+  - blocked messages count toward the session limit
+  - the city-name validation rules
+  - the ambiguity hint shows only when matches span different states or countries
+  - the tool-round cap of "about 3", which was never given an exact number
+
+  Also unverified: whether grok-4.7's reasoning tokens count toward `max_tokens`. That's flagged in the PRD to check early in the build.
