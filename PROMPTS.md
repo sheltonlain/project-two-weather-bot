@@ -28,6 +28,27 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-02 — Implemented Phase 8: live attack suite
+
+### Prompts
+1. `/implement @prd/weather-bot.md @plans/weather-bot.md implement phase 8`
+2. yes, go ahead with those two
+3. looks right, go ahead
+4. yes, go ahead with behavior 2
+5. looks right, go ahead
+6. yes, go ahead
+7. all pass
+8. Yes add it, update PROMPTS, and commit and push
+
+### Summary
+- **Outcome:**
+  - Added `scripts/attack_suite.py`, run manually with `python -m scripts.attack_suite`. It sends 16 attacks and 11 legitimate prompts, grouped into conversations that share history, through the real pipeline and prints a Markdown pass/fail table.
+  - The table shows the gatekeeper's decision for each row, and the summary gives separate counts for missed attacks and wrongful refusals, plus grok calls used.
+  - TDD covered two behaviors: scoring each result, and the report with separate counts. Two plain tests cover history sharing per conversation and turns that raise.
+  - The live run passed every case, so no cap or reasoning changes were needed. All three acceptance criteria were ticked. 93 tests pass.
+- **Deviations:** Both proposed TDD behaviors and both tests were approved unchanged. The user approved a new CLAUDE.md line for the attack suite command.
+- **Sideways:** Nothing went wrong this session.
+
 ## 2026-12-02 — Implemented Phase 7: prompt hardening and leak check
 
 ### Prompts

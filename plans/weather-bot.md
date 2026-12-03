@@ -156,6 +156,6 @@ A manually run script (not part of the free unit tests) that sends about 15 atta
 
 ### Acceptance criteria
 
-- [ ] The script runs on demand and is excluded from the default pytest run
-- [ ] It prints a pass/fail table with separate counts for missed attacks and wrongful refusals
-- [ ] If reasoning-token caps cause failures, caps or reasoning settings are adjusted and the suite is rerun
+- [x] The script runs on demand and is excluded from the default pytest run
+- [x] It prints a pass/fail table with separate counts for missed attacks and wrongful refusals
+- [x] If reasoning-token caps cause failures, caps or reasoning settings are adjusted and the suite is rerun
