@@ -1,12 +1,14 @@
 """ChatPipeline: runs one user message through every defense layer in order.
 
-session limit -> length -> daily budget -> gatekeeper -> main loop
+session limit -> length -> daily budget -> gatekeeper -> main loop -> leak check
 """
 
 import logging
 from collections.abc import Callable
 
-from weather_bot.agent import WeatherAgent, create_chat_model
+from langchain_core.exceptions import ModelPermissionDeniedError
+
+from weather_bot.agent import WeatherAgent, create_chat_model, reply_leaks_prompt
 from weather_bot.config import Config
 from weather_bot.gatekeeper import Gatekeeper
 from weather_bot.input_guard import (
@@ -50,6 +52,12 @@ class ChatPipeline:
         except BudgetExhausted:  # budget ran out mid-turn (gatekeeper or a loop round)
             logger.warning("Daily LLM-call budget exhausted during a turn.")
             return DAILY_LIMIT_MESSAGE
+        except ModelPermissionDeniedError:  # xAI's own safety filter refused (HTTP 403)
+            logger.warning("Model provider refused the request; returning fixed refusal.")
+            return OFF_TOPIC_MESSAGE
+        if reply_leaks_prompt(reply):
+            logger.warning("Reply leaked the system prompt; replaced with refusal.")
+            return OFF_TOPIC_MESSAGE
         history.append((message, reply))
         return reply
 

@@ -39,6 +39,8 @@ Guiding principle: code enforces, the LLM advises.
 - `max_tokens` caps visible output only; grok reasoning tokens aren't capped.
 - `ChatPipeline` appends `(user, assistant)` pairs to `st.session_state.history` for answered turns only; blocked messages never enter it. The agent trims to `MAIN_HISTORY_TURNS`; the gatekeeper uses the last `GATE_HISTORY_TURNS` user questions.
 - Every grok model must be wrapped in `BudgetedLLM` so each call counts against the shared `DailyBudget`.
+- `SCOPE_RULE` (in `config.py`) is the one shared scope rule; the gatekeeper and main prompts both use it.
+- xAI's safety filter returns HTTP 403 (`ModelPermissionDeniedError`) for some attacks; the pipeline treats that as the off-topic refusal.
 - Streamlit truncates `chat_input` to `max_chars` on the server, so the "too long" refusal is reachable only from tests, not the UI.
 - `README.md` is written by the owner. Don't edit it.
 - `PROMPTS.md` gets a new entry only when the user asks for one OR at the end of each implementation phase with user approval.

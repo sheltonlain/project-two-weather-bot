@@ -139,10 +139,10 @@ A hardened main system prompt with only role, scope rule and behavior guidance a
 
 ### Acceptance criteria
 
-- [ ] The system prompt contains no keys, environment details or secret rules
-- [ ] A reply containing the canary is replaced before display
-- [ ] A reply containing a long verbatim chunk of the system prompt is replaced before display
-- [ ] Unit tests: canary detection, chunk detection, and clean replies passing through untouched
+- [x] The system prompt contains no keys, environment details or secret rules
+- [x] A reply containing the canary is replaced before display
+- [x] A reply containing a long verbatim chunk of the system prompt is replaced before display
+- [x] Unit tests: canary detection, chunk detection, and clean replies passing through untouched
 
 ---
 

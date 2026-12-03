@@ -69,8 +69,10 @@ if prompt := st.chat_input(
         st.markdown(prompt)
 
     with st.chat_message("assistant"):
-        status_slot = st.empty()
-        status = status_slot.status(":shimmer[Thinking…]", type="compact")
+        # One slot holds the status and then the reply, so this message has the same
+        # single element as when it's redrawn from history (no stale copy on rerun).
+        slot = st.empty()
+        status = slot.status(":shimmer[Thinking…]", type="compact")
 
         def show_status(text: str) -> None:
             status.update(label=f":shimmer[{text}]")
@@ -83,7 +85,6 @@ if prompt := st.chat_input(
         except Exception:
             logger.error("Turn failed:\n%s", config.redact(traceback.format_exc()))
             reply = GENERIC_ERROR
-        status_slot.empty()  # progress disappears once the answer is ready
-        st.markdown(reply)
+        slot.markdown(reply)  # replaces the progress status with the answer
 
     st.session_state.messages.append({"role": "assistant", "content": reply})
