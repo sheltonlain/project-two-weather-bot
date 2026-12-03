@@ -28,6 +28,39 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-02 — Implemented Phase 6: input guards, rate limits and gatekeeper
+
+### Prompts
+1. `/implement @prd/weather-bot.md @plans/weather-bot.md implement phase 6`
+2. yes, go ahead
+3. yes, make it pass
+4. yes, move on to behavior 2
+5. yes, make it pass
+6. yes, move on to behavior 3
+7. yes, make it pass
+8. yes, go ahead
+9. manual verification passed, verify the acceptance criteria
+10. yes, add all three
+11. yes, add the PROMPTS.md entry
+
+### Summary
+- **Outcome:** The pre-loop defense pipeline is built. The new code:
+  - `InputGuard` holds the length check and the four fixed refusals.
+  - `RateLimiter` counts messages per tab.
+  - `DailyBudget` is app-wide, thread-safe, shared through `st.cache_resource` and resets when the date changes.
+  - `BudgetedLLM` charges every grok call to the budget before it's made.
+  - `Gatekeeper` is a tool-less call capped at 20 tokens with `json_schema` structured output. Its input is JSON: the labeled newest message plus the last 2 approved questions. It fails closed when the reply can't be parsed.
+  - `ChatPipeline` runs session limit → length → budget → gatekeeper → main loop and appends only answered turns to history.
+
+  `app.py` now calls the pipeline. All six Phase 6 criteria are ticked: 83 unit tests pass and ruff is clean. `CLAUDE.md` gained three convention lines (history ownership, `BudgetedLLM` wrapping, `chat_input` truncation).
+- **Deviations:**
+  - No overrides. The user approved all three TDD behaviors (shared daily budget, gatekeeper context, pipeline refusals) and each RED/GREEN step as proposed.
+  - Claude added a `ChatPipeline` class, which isn't in the PRD's class list, to keep the pipeline order testable and `app.py` thin.
+- **Sideways:**
+  - A day-reset edit to `rate_limiter.py` failed silently in a batch of tool calls because the file had an extra blank line. The suite caught it (3 failures, including a missing test import) and both were fixed.
+  - Claude ran a headless smoke test of `app.py`, expecting a 301-character message to be refused for free. Streamlit truncates `chat_input` to `max_chars` on the server, so 300 characters reached the real gatekeeper. That cost one small grok call and returned the off-topic refusal. Upside: it confirmed on the live API that the 20-token cap and structured output work. Downside: the "too long" refusal can only be reached from tests, which is now noted in `CLAUDE.md`.
+  - The first edit adding this entry failed (wrong indentation in the match text), but Claude ran the commit and push in the same batch, so the Phase 6 commit went out without the log. The entry was added in a follow-up commit.
+
 ## 2026-12-02 — Implemented Phase 5: location corrections (ambiguity hint dropped)
 
 ### Prompts
