@@ -67,6 +67,18 @@ def test_session_counts_every_message_up_to_the_limit():
     assert session.messages_used == 20
 
 
+def test_messages_remaining_counts_down_and_stops_at_zero():
+    session = RateLimiter(DailyBudget(limit=100), session_limit=2)
+    assert session.messages_remaining == 2
+
+    session.record_message()
+    assert session.messages_remaining == 1
+
+    session.record_message()
+    session.record_message()  # refused; must not go negative
+    assert session.messages_remaining == 0
+
+
 def test_sessions_count_separately_but_share_one_budget():
     budget = DailyBudget(limit=100)
     a, b = RateLimiter(budget, session_limit=1), RateLimiter(budget, session_limit=1)

@@ -66,6 +66,11 @@ class RateLimiter:
         self.messages_used += 1
         return True
 
+    @property
+    def messages_remaining(self) -> int:
+        """Messages this session can still send."""
+        return max(self._session_limit - self.messages_used, 0)
+
 
 class BudgetedLLM:
     """Wraps a chat model so every invoke is charged to the daily budget first."""
