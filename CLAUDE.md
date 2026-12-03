@@ -28,7 +28,7 @@ One responsibility per class:
 - **WeatherAgent**: hand-written tool-calling loop
 - **Streamlit app**: thin UI layer with no business logic
 
-Message pipeline: session limit → length → daily budget → gatekeeper → main loop → leak check → ambiguity hint → display.
+Message pipeline: session limit → length → daily budget → gatekeeper → main loop → leak check → display.
 
 Guiding principle: code enforces, the LLM advises.
 

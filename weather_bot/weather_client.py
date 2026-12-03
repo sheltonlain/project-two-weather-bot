@@ -98,6 +98,7 @@ class WeatherClient:
             matches = self._geocode(city.strip())
             if not matches:
                 return {"error": LOCATION_NOT_FOUND}
+            matches = self._narrow_matches(city, matches)
             place = matches[0]
             data = self._get_json(url, {"lat": place["lat"], "lon": place["lon"], "units": units})
             return {
@@ -170,6 +171,20 @@ class WeatherClient:
         encoding) and by exact value (in case it appears outside a URL)."""
         text = _APPID_PATTERN.sub("appid=***", text)
         return text.replace(self._api_key, "***") if self._api_key else text
+
+    @staticmethod
+    def _narrow_matches(city: str, matches: list) -> list:
+        """Keep only matches whose state or country agrees with every qualifier after
+        the first comma ("Springfield, Missouri" -> Missouri). OpenWeather ignores a
+        state name without a country, so this makes corrections work. Falls back to
+        all matches if none agree."""
+        qualifiers = [q.strip().casefold() for q in city.split(",")[1:] if q.strip()]
+
+        def agrees(match: dict) -> bool:
+            region = {str(match.get(k) or "").casefold() for k in ("state", "country")}
+            return all(q in region for q in qualifiers)
+
+        return [m for m in matches if agrees(m)] or matches
 
     @staticmethod
     def _place_name(place: dict) -> str:

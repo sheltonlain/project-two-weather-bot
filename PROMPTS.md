@@ -28,6 +28,46 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-02 — Implemented Phase 5: location corrections (ambiguity hint dropped)
+
+### Prompts
+1. `/implement @prd/weather-bot.md @plans/weather-bot.md Implement phase 5`
+2. yes, go ahead with all three
+3. yes, make it pass
+4. yes move along
+5. yes, make it pass
+6. yes, move on to behavior 3
+7. yes, make it pass
+8. Go ahead with the rest of the phase
+9. (rejected Claude's multiple-choice question about the hint rule, to clarify it)
+10. `/prototype can you prototype the ui for the different choices for me`
+11. I like D
+12. Actually, I don't know if we even need the suggestions or the helper statement. Let's jus have it return the top result. If it is incorrect, the user can correct the agent with the correct state/country on their own.
+13. yes, update the docs
+14. manual check passed, verify the acceptance criteria
+15. leave CLAUDE.md as is, add the PROMPTS.md entry
+
+### Summary
+- **Outcome:** Phase 5 became "Location corrections". It has no ambiguity hint and no suggestions. The bot uses the top geocoding match and names it, and the user corrects it if it picked the wrong place. The new code:
+  - `WeatherClient._narrow_matches` keeps only the geocoding matches whose state or country equals every part of the query after the first comma (ignoring case). If none match, it keeps them all.
+  - The system prompt and both tool descriptions ask the model to pass corrections as a full state name plus a country code ("Springfield, Missouri, US").
+  - `prototypes/ambiguity_hint.py` is a throwaway Streamlit prototype of four hint designs, with the final decision recorded at the top.
+
+  The PRD (user stories 8–10, pipeline, geocoding section, tests, out of scope), the plan (Phase 5 renamed, with new criteria) and the pipeline line in `CLAUDE.md` were updated to drop the hint. All three new criteria are ticked: 64 unit tests pass and ruff is clean.
+- **Deviations:**
+  - Claude checked live geocoding first. OpenWeather ignores a bare state name ("Springfield, Missouri" still returns Illinois first), so Claude added state/country narrowing as a TDD behavior. The user approved it.
+  - Three behaviors were built test-first and each RED/GREEN step was approved: ambiguity flag, correction narrowing and the Python-added hint. Two of them, the flag and the hint, were then removed when the user dropped the hint. Only the narrowing survives, in `tests/test_location_narrowing.py`.
+  - The live check showed that under the PRD rule nearly every big city is "ambiguous" (Chicago also matches ZA and ZW; Boston matches GB). Claude asked which rule to use. The user wanted to see the options, so Claude prototyped four variants: A, the PRD rule with a footnote; B, same country only; C, tiered; D, "did you mean" pills. The user first picked D. When Claude laid out what D would cost (a new return type, more test changes, and something close to the clarification flow the PRD puts out of scope), the user dropped hints altogether.
+  - Claude recommended keeping the narrowing anyway, because without it the user's own corrections wouldn't work. The user agreed by approving the doc updates.
+  - The user declined an extra `CLAUDE.md` line about narrowing.
+- **Sideways:**
+  - The live check also showed fuzzy geocoder hits with other names (Parisot, Town of Boston, Tokyo suburbs). Claude added a same-name filter with a RED test case. It was removed along with the flag.
+  - A scripted edit wrote real newlines into a `"\n\n"` string, which caused a SyntaxError. It was fixed in one line.
+  - A second scripted edit silently missed because of line endings. It was redone with the Edit tool.
+  - Behavior 3's test first used a Springfield-specific example ("Springfield, Missouri, US"). Claude changed it to a generic placeholder before running it.
+  - The prototype was checked with Streamlit's agent API (all four variants rendered, no console warnings), not in a browser.
+  - The first attempt to add this entry missed its anchor text (indentation in the format example) and was retried.
+
 ## 2026-12-02 — Implemented Phase 4: conversation memory and follow-ups
 
 ### Prompts

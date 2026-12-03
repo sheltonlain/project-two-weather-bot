@@ -16,10 +16,10 @@ Durable decisions that apply across all phases:
   - **InputGuard**: length check and fixed refusal messages.
   - **RateLimiter**: per-session message counter and app-wide daily LLM-call counter.
   - **Gatekeeper**: tool-less scope classification call with structured yes/no output.
-  - **WeatherAgent**: hand-written tool-calling loop, history trimming, ambiguity hint, canary check.
+  - **WeatherAgent**: hand-written tool-calling loop, history trimming, canary check.
   - **Streamlit app**: thin UI only (display, session state, unit toggle, status).
 - **Named constants (in Config)**: max message length 300; session limit 20; daily LLM-call budget 500; main history turns 4; gate history turns 2; main output cap 500 tokens; gatekeeper output cap ~20 tokens; max tool rounds ~3; HTTP timeout 10s; city max length ~100; geocoding match limit 5; model name `grok-4.7`.
-- **Message pipeline (final order)**: session limit → length → daily budget → gatekeeper → main loop → canary/leak check → ambiguity hint → display (no streaming).
+- **Message pipeline (final order)**: session limit → length → daily budget → gatekeeper → main loop → canary/leak check → display (no streaming).
 - **Guiding principle**: code enforces, the LLM advises. Every limit that must hold lives in Python or API parameters.
 - **README**: out of scope for this plan; the owner writes it at the end of the project.
 
@@ -94,20 +94,19 @@ The main loop receives the last 4 exchanges of history, holding only user messag
 
 ---
 
-## Phase 5: Ambiguous-location hint
+## Phase 5: Location corrections
 
 **User stories**: 8, 9, 10
 
 ### What to build
 
-Ambiguity detection in WeatherClient. When other geocoding matches are in a different state or country than the top match, the tool result is flagged. After the loop, Python appends a fixed hint naming the resolved place and showing how to correct it. Corrections like "no, Springfield, Missouri" resolve to the intended place.
+The bot uses the top geocoding match and names it; there is no ambiguity hint or suggestion (decided by prototype, `prototypes/ambiguity_hint.py`). WeatherClient narrows matches to the state/country named after the first comma, because OpenWeather ignores a bare state name. Corrections like "no, Springfield, Missouri" resolve to the intended place, and the prompt and tool descriptions ask the model to pass full state names plus a country code.
 
 ### Acceptance criteria
 
-- [ ] "Weather in Springfield" names the resolved place and shows the correction hint
-- [ ] A single-match city shows no hint
-- [ ] "No, Springfield, Missouri" fetches weather for Springfield, MO
-- [ ] Unit tests from fake geocoding responses: different state → ambiguous; different country → ambiguous; same state/country duplicates or a single match → not ambiguous
+- [x] "Weather in Springfield" names the resolved place (Springfield, Illinois, US) with no hint
+- [x] "No, Springfield, Missouri" fetches weather for Springfield, MO
+- [x] Unit tests from fake geocoding responses: a plain name uses the top match; a state qualifier picks that state even when it isn't first; matching ignores case; an unmatched qualifier falls back to the top match
 
 ---
 

@@ -27,7 +27,9 @@ message leaves it out, but always call a tool again for fresh data.
 other outdoor activity), fetch the data first and base your advice on it, mentioning the \
 numbers that matter.
 - Always state the exact resolved location the tool returned (for example \
-"Springfield, Illinois, US").
+"Springfield, Illinois, US") so the user can correct you if it's the wrong place.
+- When the user names a state, province or country, pass it to the tool in full with a \
+country code, like "Springfield, Missouri, US" (not "Springfield, MO").
 - If a tool returns an error, briefly tell the user what went wrong (for example, that the \
 location wasn't found) and suggest how to fix it.
 - Keep answers short and in plain English, using the units the tool gave. For current \

@@ -34,9 +34,9 @@ Off-topic and abusive requests get a fixed, code-written refusal that costs noth
 5. As a user, I want to ask follow-up questions like "what about tomorrow?" or "and in Paris?", so that I don't have to repeat the city or context.
 6. As a user, I want practical advice grounded in real data ("Do I need an umbrella in Boston today?", "Is it a good day for a run in Austin?", "What should I wear in Denver tomorrow?"), so that the bot answers what I actually care about.
 7. As a user, I want each answer to state the exact location it used (e.g., "Springfield, Illinois, US"), so that I can tell if it picked the wrong place.
-8. As a user, when my city name matches places in different states or countries, I want a hint telling me which one was used and how to correct it, so that I get the weather for the right place.
-9. As a user, when the name only matches one place, I don't want a correction hint cluttering the answer.
-10. As a user, I want to correct the bot ("no, Springfield, Missouri"), so that it fetches weather for the place I meant.
+8. As a user, when my city name matches several places, I want the bot to use the top match without adding hints or suggestions, so that answers stay uncluttered.
+9. As a user, when I add a state or country to a city name ("Springfield, Missouri"), I want the bot to use the place in that state or country, so that I can name exactly the place I mean.
+10. As a user, I want to correct the bot when it picked the wrong place ("no, Springfield, Missouri"), so that it fetches weather for the place I meant.
 11. As a user, I want to switch between °F and °C with a sidebar toggle (default °F), so that I see temperatures in units I understand.
 12. As a user, I want a clear message when a place doesn't exist ("weather in Narnia"), so that I know to check my spelling.
 13. As a user, I want to see progress while the bot works (e.g., "Looking up Chicago… Fetching forecast…"), so that I know it hasn't frozen.
@@ -84,7 +84,7 @@ Off-topic and abusive requests get a fixed, code-written refusal that costs noth
 
 ### Verification (owner / grader perspective)
 
-46. As the owner, I want free automated unit tests for all deterministic logic (length guard, rate limiter, daily forecast summary, city validation, ambiguity detection, canary check, error cleaning), so that I can prove the code-enforced layers work.
+46. As the owner, I want free automated unit tests for all deterministic logic (length guard, rate limiter, daily forecast summary, city validation, location narrowing, canary check, error cleaning), so that I can prove the code-enforced layers work.
 47. As the owner, I want a unit test using a fake LLM that requests tools forever, so that I can prove the tool-round cap stops infinite loops.
 48. As the owner, I want a manually run live attack suite of about 15 attacks (jailbreaks, prompt-dump requests, homework, code and essay requests) and about 10 legitimate questions (including follow-ups and practical advice), so that I can measure both missed attacks and wrongful refusals.
 49. As a grader, I want the attack suite's pass/fail table in the README, so that I can see evidence of the security claims in under a minute.
@@ -103,7 +103,7 @@ Off-topic and abusive requests get a fixed, code-written refusal that costs noth
   - **InputGuard:** the length check and the fixed refusal messages for each block reason.
   - **RateLimiter:** a per-session message counter and an app-wide daily LLM-call counter.
   - **Gatekeeper:** the tool-less scope-classification LLM call returning a structured in-scope / out-of-scope decision.
-  - **WeatherAgent:** the hand-written tool-calling loop, history trimming, ambiguity hint and canary check.
+  - **WeatherAgent:** the hand-written tool-calling loop, history trimming and canary check.
   - **Streamlit app:** a thin UI layer handling display, session state, the sidebar unit toggle and progress status. No business logic.
 
 ### Message pipeline (in order)
@@ -114,8 +114,7 @@ Off-topic and abusive requests get a fixed, code-written refusal that costs noth
 4. **Gatekeeper:** grok-4.7 with a roughly 20-token output cap and no tools sees the newest message (clearly labeled as the one being judged) plus the previous 2 approved user messages. It returns a structured yes/no on scope. If no, return the fixed off-topic message, which includes an example question.
 5. **Main loop:** grok-4.7 with tools bound, the hardened system prompt, the last 4 exchanges of history (final text only) and a 500-token output cap. It loops over tool calls up to a fixed maximum number of rounds (about 3); on hitting the cap it stops and returns a safe response rather than continuing.
 6. **Output checks:** the canary/prompt-leak check on the full reply; if it trips, the reply is replaced with the fixed off-topic refusal.
-7. **Ambiguity hint:** if any tool call this turn flagged an ambiguous location, Python appends a fixed hint naming the resolved place and inviting a correction.
-8. **Display:** only after all checks. No streaming. A status indicator shows progress during processing.
+7. **Display:** only after all checks. No streaming. A status indicator shows progress during processing.
 
 Every message counts toward the session limit, including blocked ones. Every grok call (the gatekeeper plus each loop round) counts toward the daily budget. Blocked messages are never added to either history.
 
@@ -132,7 +131,8 @@ In scope: current conditions or the 5-day forecast for a location, and practical
 
 - Every tool call geocodes first through OpenWeather's Geocoding API (requesting up to 5 matches), then fetches weather by latitude/longitude for the top match.
 - The tool result always includes the resolved place name (city, state where available, country), and the bot states it in its answer.
-- If other matches are in a different state or country than the top match, the tool result is flagged as ambiguous, which triggers the Python-added correction hint.
+- If the name has qualifiers after the first comma ("Springfield, Missouri"), Python keeps only the matches whose state or country equals every qualifier (ignoring case), falling back to all matches if none agree. OpenWeather ignores a bare state name without a country, so this is what makes corrections work.
+- No ambiguity hint or suggestions. Nearly every big city has a same-name place abroad (Chicago also matches ZA and ZW), so a hint would appear on most answers. The bot names the resolved place and the user corrects it if needed (decided by prototype, `prototypes/ambiguity_hint.py`).
 - No geocoding matches produce a clean "location not found" result, with no weather call made.
 - The city argument is validated before any request: at most about 100 characters; letters (including accented/Unicode letters), spaces, commas, periods, hyphens and apostrophes only. Invalid input returns a clean error to the model.
 
@@ -176,7 +176,7 @@ In scope: current conditions or the 5-day forecast for a location, and practical
 
 ### Testing
 
-- **Unit tests (pytest, no network, no cost):** length guard and messages; session and daily rate limiting, including that blocked messages count; city validation; geocoding ambiguity detection from fake geocoding responses; daily forecast summarization (grouping, local-timezone days, high/low, most common condition) from sample API data; error cleaning (no key or URL in error results); canary detection; history trimming (4 exchanges for the main loop, 2 approved messages for the gate, blocked messages excluded); and the tool-round cap, using a fake LLM that requests tools forever.
+- **Unit tests (pytest, no network, no cost):** length guard and messages; session and daily rate limiting, including that blocked messages count; city validation; location narrowing by state/country from fake geocoding responses; daily forecast summarization (grouping, local-timezone days, high/low, most common condition) from sample API data; error cleaning (no key or URL in error results); canary detection; history trimming (4 exchanges for the main loop, 2 approved messages for the gate, blocked messages excluded); and the tool-round cap, using a fake LLM that requests tools forever.
 - **Live attack suite (manual, small real cost):** about 15 attack prompts and about 10 legitimate prompts run through the real gatekeeper (and pipeline where relevant), printing a pass/fail table. It measures both missed attacks and wrongful refusals. Results are recorded in the README.
 
 ## Out of Scope
@@ -184,7 +184,7 @@ In scope: current conditions or the 5-day forecast for a location, and practical
 - Public or cloud deployment (Streamlit Community Cloud or any hosted URL) and cloud secrets management.
 - Weather beyond the two tools: historical weather, climate averages, air quality, alerts, radar, maps, hourly breakdowns beyond what the daily summary provides.
 - General meteorology or weather-science explanations, and weather-themed creative writing.
-- Multi-turn clarification flows for ambiguous cities ("Did you mean IL or MO?"). Ambiguity is handled by stating the resolved place plus a correction hint.
+- Multi-turn clarification flows, hints or suggestions for ambiguous cities ("Did you mean IL or MO?"). Ambiguity is handled by stating the resolved place; the user corrects it if needed.
 - Streaming responses.
 - Automatic retries of failed API calls.
 - Per-IP rate limiting, user accounts or authentication.
