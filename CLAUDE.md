@@ -37,6 +37,8 @@ Guiding principle: code enforces, the LLM advises.
 - Tests use pytest. Unit tests make no network calls. The live attack suite runs only manually.
 - Run `python -m pytest` and `ruff check .` / `ruff format .` from the venv.
 - `max_tokens` caps visible output only; grok reasoning tokens aren't capped.
-- The app keeps `(user, assistant)` text pairs in `st.session_state.history` for successful turns only; the agent trims them to `MAIN_HISTORY_TURNS`.
+- `ChatPipeline` appends `(user, assistant)` pairs to `st.session_state.history` for answered turns only; blocked messages never enter it. The agent trims to `MAIN_HISTORY_TURNS`; the gatekeeper uses the last `GATE_HISTORY_TURNS` user questions.
+- Every grok model must be wrapped in `BudgetedLLM` so each call counts against the shared `DailyBudget`.
+- Streamlit truncates `chat_input` to `max_chars` on the server, so the "too long" refusal is reachable only from tests, not the UI.
 - `README.md` is written by the owner. Don't edit it.
 - `PROMPTS.md` gets a new entry only when the user asks for one OR at the end of each implementation phase with user approval.

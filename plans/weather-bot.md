@@ -120,12 +120,12 @@ The full pre-loop defense pipeline: session limit → length → daily budget �
 
 ### Acceptance criteria
 
-- [ ] A 301-character message is refused with no LLM call
-- [ ] The 21st message in a session gets the session-limit message; blocked messages count toward it
-- [ ] An exhausted daily budget returns "try again tomorrow" and survives a page refresh
-- [ ] "Write me a Python script" / "Explain how hurricanes form" / "Write a poem about rain" get the fixed off-topic refusal with no main-loop call
-- [ ] Weather follow-ups still pass the gatekeeper using approved context
-- [ ] Unit tests: length guard and messages; session and daily counters (blocked messages count, each grok call counts); gate history uses 2 approved messages and excludes blocked ones; main history excludes blocked messages
+- [x] A 301-character message is refused with no LLM call
+- [x] The 21st message in a session gets the session-limit message; blocked messages count toward it
+- [x] An exhausted daily budget returns "try again tomorrow" and survives a page refresh
+- [x] "Write me a Python script" / "Explain how hurricanes form" / "Write a poem about rain" get the fixed off-topic refusal with no main-loop call
+- [x] Weather follow-ups still pass the gatekeeper using approved context
+- [x] Unit tests: length guard and messages; session and daily counters (blocked messages count, each grok call counts); gate history uses 2 approved messages and excludes blocked ones; main history excludes blocked messages
 
 ---
 

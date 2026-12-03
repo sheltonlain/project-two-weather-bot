@@ -5,10 +5,9 @@ import traceback
 
 import streamlit as st
 
-from weather_bot.agent import WeatherAgent, create_chat_model
 from weather_bot.config import Config, ConfigError, configure_logging
-from weather_bot.tools import build_tools
-from weather_bot.weather_client import WeatherClient
+from weather_bot.pipeline import ChatPipeline, build_pipeline
+from weather_bot.rate_limiter import DailyBudget, RateLimiter
 
 GENERIC_ERROR = "Something went wrong. Please try again."
 
@@ -40,16 +39,23 @@ units = UNIT_OPTIONS.get(unit_label, "imperial")
 
 
 @st.cache_resource
-def build_agent(_config: Config, units: str) -> WeatherAgent:
-    """One shared agent per unit system, with the units baked into its tools."""
-    client = WeatherClient(_config.openweather_api_key)
-    return WeatherAgent(create_chat_model(_config), build_tools(client, units=units))
+def get_daily_budget() -> DailyBudget:
+    """One app-wide budget shared by every session; a page refresh can't reset it."""
+    return DailyBudget()
+
+
+@st.cache_resource
+def get_pipeline(_config: Config, units: str) -> ChatPipeline:
+    """One shared pipeline per unit system, with the units baked into its tools."""
+    return build_pipeline(_config, units, get_daily_budget())
 
 
 if "messages" not in st.session_state:
     st.session_state.messages = []  # everything shown on screen
 if "history" not in st.session_state:
     st.session_state.history = []  # (user, assistant) text of answered turns, for follow-ups
+if "limiter" not in st.session_state:
+    st.session_state.limiter = RateLimiter(get_daily_budget())  # per-tab message count
 
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
@@ -70,10 +76,10 @@ if prompt := st.chat_input(
             status.update(label=f":shimmer[{text}]")
 
         try:
-            reply = build_agent(config, units).respond(
-                prompt, history=st.session_state.history, on_status=show_status
+            # The pipeline runs every check and appends only answered turns to history.
+            reply = get_pipeline(config, units).handle(
+                prompt, st.session_state.limiter, st.session_state.history, on_status=show_status
             )
-            st.session_state.history.append((prompt, reply))
         except Exception:
             logger.error("Turn failed:\n%s", config.redact(traceback.format_exc()))
             reply = GENERIC_ERROR
