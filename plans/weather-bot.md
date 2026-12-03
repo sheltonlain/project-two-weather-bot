@@ -88,9 +88,9 @@ The main loop receives the last 4 exchanges of history, holding only user messag
 
 ### Acceptance criteria
 
-- [ ] "What about tomorrow?" after a Chicago question answers for Chicago
-- [ ] "Do I need an umbrella in Boston today?" gives advice grounded in a tool call
-- [ ] Unit tests: history trimmed to 4 exchanges; no tool messages carried across turns
+- [x] "What about tomorrow?" after a Chicago question answers for Chicago
+- [x] "Do I need an umbrella in Boston today?" gives advice grounded in a tool call
+- [x] Unit tests: history trimmed to 4 exchanges; no tool messages carried across turns
 
 ---
 

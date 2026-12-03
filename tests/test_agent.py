@@ -114,6 +114,50 @@ def test_progress_never_echoes_an_invalid_location():
     assert statuses == ["Looking up location… fetching current weather"] * len(bad_locations)
 
 
+def test_model_sees_only_the_last_four_exchanges_as_plain_messages():
+    history = [(f"question {i}", f"answer {i}") for i in range(1, 7)]  # 6 exchanges
+    llm = ScriptedLLM([AIMessage(content="Reply.")])
+    agent = WeatherAgent(llm, [get_current_weather])
+
+    agent.respond("new question", history=history)
+
+    sent = [(type(m).__name__, m.content) for m in llm.seen[0][1:]]  # skip system prompt
+    assert sent == [
+        ("HumanMessage", "question 3"),
+        ("AIMessage", "answer 3"),
+        ("HumanMessage", "question 4"),
+        ("AIMessage", "answer 4"),
+        ("HumanMessage", "question 5"),
+        ("AIMessage", "answer 5"),
+        ("HumanMessage", "question 6"),
+        ("AIMessage", "answer 6"),
+        ("HumanMessage", "new question"),
+    ]
+
+
+def test_no_tool_data_carries_over_to_the_next_turn():
+    llm = ScriptedLLM(
+        [
+            tool_call("get_current_weather"),
+            AIMessage(content="It's 50°F in Chicago, Illinois, US."),
+            AIMessage(content="Tomorrow looks mild."),
+        ]
+    )
+    agent = WeatherAgent(llm, [get_current_weather])
+
+    first_reply = agent.respond("Weather in Chicago?")
+    agent.respond("What about tomorrow?", history=[("Weather in Chicago?", first_reply)])
+
+    second_turn_input = llm.seen[-1]
+    assert not any(isinstance(m, ToolMessage) for m in second_turn_input)
+    assert not any(getattr(m, "tool_calls", None) for m in second_turn_input)
+    assert [m.content for m in second_turn_input[1:]] == [
+        "Weather in Chicago?",
+        "It's 50°F in Chicago, Illinois, US.",
+        "What about tomorrow?",
+    ]
+
+
 def test_tool_round_cap_stops_a_model_that_requests_tools_forever():
     tool_runs = []
 

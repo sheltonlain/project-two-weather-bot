@@ -47,7 +47,9 @@ def build_agent(_config: Config, units: str) -> WeatherAgent:
 
 
 if "messages" not in st.session_state:
-    st.session_state.messages = []
+    st.session_state.messages = []  # everything shown on screen
+if "history" not in st.session_state:
+    st.session_state.history = []  # (user, assistant) text of answered turns, for follow-ups
 
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
@@ -68,7 +70,10 @@ if prompt := st.chat_input(
             status.update(label=f":shimmer[{text}]")
 
         try:
-            reply = build_agent(config, units).respond(prompt, on_status=show_status)
+            reply = build_agent(config, units).respond(
+                prompt, history=st.session_state.history, on_status=show_status
+            )
+            st.session_state.history.append((prompt, reply))
         except Exception:
             logger.error("Turn failed:\n%s", config.redact(traceback.format_exc()))
             reply = GENERIC_ERROR

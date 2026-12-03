@@ -2,9 +2,9 @@
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
-from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from weather_bot.config import Config
 from weather_bot.weather_client import WeatherClient
@@ -20,6 +20,12 @@ earlier numbers.
 - Use get_current_weather for conditions right now. Use get_weather_forecast for tomorrow, \
 specific days, the weekend or the coming week. Forecast days are in the place's local time; \
 the first day listed is today there.
+- Earlier messages are there only so you can understand follow-ups like "what about \
+tomorrow?" or "and in Paris?". Reuse the place or timeframe from earlier when the new \
+message leaves it out, but always call a tool again for fresh data.
+- For practical questions (umbrella, what to wear, whether it's a good day for a run or \
+other outdoor activity), fetch the data first and base your advice on it, mentioning the \
+numbers that matter.
 - Always state the exact resolved location the tool returned (for example \
 "Springfield, Illinois, US").
 - If a tool returns an error, briefly tell the user what went wrong (for example, that the \
@@ -56,18 +62,34 @@ def create_chat_model(config: Config, max_tokens: int = Config.MAIN_MAX_OUTPUT_T
 
 
 class WeatherAgent:
-    def __init__(self, llm, tools: list, max_tool_rounds: int = Config.MAX_TOOL_ROUNDS):
+    def __init__(
+        self,
+        llm,
+        tools: list,
+        max_tool_rounds: int = Config.MAX_TOOL_ROUNDS,
+        max_history_turns: int = Config.MAIN_HISTORY_TURNS,
+    ):
         self._llm = llm.bind_tools(tools)
         self._tools = {t.name: t for t in tools}
         self._max_tool_rounds = max_tool_rounds
+        self._max_history_turns = max_history_turns
 
-    def respond(self, user_message: str, on_status: Callable[[str], None] | None = None) -> str:
+    def respond(
+        self,
+        user_message: str,
+        history: Sequence[tuple[str, str]] = (),
+        on_status: Callable[[str], None] | None = None,
+    ) -> str:
         """Run the tool loop for one message and return the final reply text.
 
         The model may run tools for at most max_tool_rounds rounds; it then gets one
         last call to answer. If it still asks for tools, a fixed reply is returned.
         """
-        messages = [SystemMessage(SYSTEM_PROMPT), HumanMessage(user_message)]
+        messages = [SystemMessage(SYSTEM_PROMPT)]
+        recent = list(history)[-self._max_history_turns :] if self._max_history_turns else []
+        for past_question, past_answer in recent:
+            messages += [HumanMessage(past_question), AIMessage(past_answer)]
+        messages.append(HumanMessage(user_message))
 
         for round_number in range(self._max_tool_rounds + 1):
             reply = self._llm.invoke(messages)

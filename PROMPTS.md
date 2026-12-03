@@ -28,6 +28,31 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-02 — Implemented Phase 4: conversation memory and follow-ups
+
+### Prompts
+1. `/implement @prd/weather-bot.md @plans/weather-bot.md Implement phase 4`
+2. yes, go ahead
+3. yes, make it pass
+4. yes, go to the next behavior
+5. yes, keep it and continue
+6. manual checks passed, verify the acceptance criteria
+7. add the CLAUDE.md line and the PROMPTS.md entry, then commit
+
+### Summary
+- **Outcome:** Phase 4 is built and all three acceptance criteria are ticked. The new code:
+  - `WeatherAgent.respond(message, history=..., on_status=...)` sends the last `MAIN_HISTORY_TURNS` (4) exchanges to the model as plain user/assistant text, between the system prompt and the new question
+  - the app keeps `(user, assistant)` text pairs in `st.session_state.history`, added only for successful turns, so the generic error reply never becomes context; this separate list is where Phase 6 will leave out blocked messages
+  - the system prompt tells the model to reuse the earlier place or timeframe for follow-ups but always call a tool again for fresh data, and to base practical advice (umbrella, clothing, running) on fetched numbers
+  - `CLAUDE.md` gets one line about where history lives and that it holds successful turns only
+
+  One behavior was built test-first, with its RED/GREEN steps approved by the user: only the last 4 exchanges reach the model, as plain messages. 60 unit tests pass; ruff is clean.
+- **Deviations:** The user accepted every recommendation. The trim lives in the agent (tested), not the UI. The second planned TDD behavior (no tool data carries over between turns) was kept as a regression test with the user's approval.
+- **Sideways:**
+  - The first history test failed with a `TypeError` rather than an assertion, so it wasn't RED yet; a `history` parameter was added as scaffolding before the real RED.
+  - The second behavior's test passed the first time it ran, so it never had a RED step: the first behavior's design (fresh message list per call, history passed in as text only) already made carry-over impossible. Claude said so rather than calling it test-driven.
+  - A cap of 0 needed an explicit guard, because `list[-0:]` returns the whole list.
+
 ## 2026-12-01 — Implemented Phase 3: units toggle and progress status
 
 ### Prompts

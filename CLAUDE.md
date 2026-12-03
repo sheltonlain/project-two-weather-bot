@@ -37,5 +37,6 @@ Guiding principle: code enforces, the LLM advises.
 - Tests use pytest. Unit tests make no network calls. The live attack suite runs only manually.
 - Run `python -m pytest` and `ruff check .` / `ruff format .` from the venv.
 - `max_tokens` caps visible output only; grok reasoning tokens aren't capped.
+- The app keeps `(user, assistant)` text pairs in `st.session_state.history` for successful turns only; the agent trims them to `MAIN_HISTORY_TURNS`.
 - `README.md` is written by the owner. Don't edit it.
 - `PROMPTS.md` gets a new entry only when the user asks for one OR at the end of each implementation phase with user approval.
